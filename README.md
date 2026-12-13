@@ -1,6 +1,6 @@
 # ECE-GY 7123 Project 3: RL Hong Kong Mahjong
 
-Open-ended project, due 2026-12-22 23:59 (report ≤ 8 pages + GitHub repo). Guidelines: `project3.pdf`.
+Open-ended project, due 2026-12-22 23:59 (report ≤ 8 pages + GitHub repo). Report: `report/report.pdf`.
 Focus: reward shaping and exploration for self-play in a sparse-reward, 4-player, imperfect-information game.
 
 ## Setup
@@ -55,10 +55,14 @@ The true reward is the game's points / 8 (a 3-faan win = 1).
 | `live` | −shanten + live/(live+20), live = unseen copies of tiles that would lower shanten (uses visible discards and melds) |
 | `faan` | `live` − max(0, min_faan − faan prospect of the hand) |
 
-Other knobs: `--shape-coef`, `--ent-coef` (exploration), `--min-faan`, `--seed`.
+Other knobs: `--shape-coef`, `--ent-coef` (exploration), `--ent-end` (linear entropy anneal to this value), `--min-faan`, `--seed`.
+
+Hyperparameters (defaults, used by every run): Adam lr 3e-4, γ 0.99, GAE λ 0.95, clip 0.2, value coef 0.5, 4 epochs, minibatch 4096,
+grad-norm clip 0.5, 256 hands per iteration. The network has 605k parameters. Every run's exact arguments are in `queue.txt` and `runs/<name>/config.json`.
 Rollouts run in parallel worker processes (`--workers`), each batching the network over 32 concurrent games.
 Every `--eval-every` iterations the greedy policy plays seat 0 against 3 greedy and 3 random agents (points, win and deal-in rates).
-Output: `runs/<name>/{config.json, log.jsonl, model.pt}`.
+Evaluation deals use fixed seeds (7·10^6 + i), and `model_best.pt` is the checkpoint with the best points against greedy on them.
+Output: `runs/<name>/{config.json, log.jsonl, model.pt, model_best.pt}`.
 
 ```
 .venv/bin/python train.py --name shanten_s0 --phi shanten --iters 500 --seed 0
@@ -80,10 +84,17 @@ Every model gets the same 2000 deals. It reports points, win, deal-in and draw r
 and how often the hand was ready, split into live waits and dead waits (no winning tile reaches 3 faan).
 Output: `runs/analysis.txt`, `runs/analysis.json`. Takes ~8 min on 12 cores.
 
+## Saved results
+
+The repo includes every reported run in `runs/`: config, training log, best checkpoint and `done` marker. It also includes the held-out analysis
+(`runs/analysis.{txt,json}`) and the experiment notes written between runs (`runs/NOTES.md`). To reproduce all 27 runs, run the queue
+(`queue.txt`, about 35 h on an M3 Max with 12 rollout workers and MPS updates). MPS updates are not bitwise deterministic, so reruns
+with the same seed can differ.
+
 ## Report
 
 ```
-python analyze.py 2000                 # held-out behaviour of every run -> runs/analysis.{txt,json}
-python plots.py                        # figures + tables -> report/figs, report/tables
+.venv/bin/python analyze.py 2000               # held-out behaviour of every run -> runs/analysis.{txt,json}
+.venv/bin/python plots.py                    # figures + tables -> report/figs, report/tables
 cd report && latexmk -pdf report.tex   # -> report/report.pdf
 ```

@@ -113,7 +113,7 @@ axs[0].set_ylabel("points / hand vs 3 greedy (250-iter mean)")
 band(axs[1], CONDS[7][4], COL["faan"], "fixed ent 0.01")
 band(axs[1], CONDS[-1][4], COL["anneal"], "ent 0.03$\\to$0.003")
 axs[1].axhline(0, color="k", lw=0.5)
-axs[1].set_title("faan 0.3: fixed vs annealed entropy bonus"); axs[1].set_xlabel("PPO iteration")
+axs[1].set_title("faan 0.3, fixed vs annealed entropy bonus"); axs[1].set_xlabel("PPO iteration")
 axs[1].legend(loc="upper left")
 fig.tight_layout(); fig.savefig(f"{FIG}/long_anneal.pdf"); plt.close(fig)
 
