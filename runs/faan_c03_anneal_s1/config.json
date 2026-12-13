@@ -1,0 +1,23 @@
+{
+ "name": "faan_c03_anneal_s1",
+ "phi": "faan",
+ "shape_coef": 0.3,
+ "ent_coef": 0.03,
+ "ent_end": 0.003,
+ "min_faan": 3,
+ "iters": 1000,
+ "games_per_iter": 256,
+ "eval_every": 10,
+ "eval_games": 400,
+ "batch_games": 32,
+ "workers": 12,
+ "lr": 0.0003,
+ "gamma": 0.99,
+ "lam": 0.95,
+ "clip": 0.2,
+ "vf_coef": 0.5,
+ "epochs": 4,
+ "minibatch": 4096,
+ "device": "mps",
+ "seed": 1
+}

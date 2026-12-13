@@ -1,0 +1,199 @@
+\documentclass[letterpaper]{article} % DO NOT CHANGE THIS
+\usepackage{aaai2027}  % DO NOT CHANGE THIS
+\usepackage[hyphens]{url}  % DO NOT CHANGE THIS
+\usepackage{graphicx} % DO NOT CHANGE THIS
+\urlstyle{rm} % DO NOT CHANGE THIS
+\def\UrlFont{\rm}  % DO NOT CHANGE THIS
+\usepackage{natbib}  % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\usepackage{caption} % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\frenchspacing  % DO NOT CHANGE THIS
+\setlength{\pdfpagewidth}{8.5in} % DO NOT CHANGE THIS
+\setlength{\pdfpageheight}{11in} % DO NOT CHANGE THIS
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\pdfinfo{
+/TemplateVersion (2027.2)
+}
+\nocopyright % course report, not an AAAI publication
+\setcounter{secnumdepth}{0}
+\setcounter{dbltopnumber}{2}
+\renewcommand{\dbltopfraction}{0.85}
+\renewcommand{\dblfloatpagefraction}{0.8}
+
+
+\title{Shaping and Exploration in Self-Play Reinforcement Learning for Hong Kong Mahjong}
+\author{
+    Samarth Pusegaonkar
+}
+\affiliations{
+    New York University\\
+    ssp6681@nyu.edu
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Mahjong is a four-player game of hidden information in which the only real reward arrives at the end of a hand, and most hands end with no reward at all for a given player. We ask how reward shaping and exploration affect a self-play agent trained under these conditions. We built a Hong Kong mahjong engine with a 3-faan minimum to win, and trained one shared convolutional policy for all four seats with PPO. Each seat sees only its own hand. We compare four potential-based shaping functions, which leave the optimal policy unchanged: none, hand distance (shanten), shanten plus the number of live winning tiles, and that plus a penalty for hands that cannot reach 3 faan. We also sweep shaping strength and the entropy bonus, and try an annealed entropy schedule, over 27 training runs and about 35 hours of compute on one laptop. Unshaped training is a coin flip: 2 of 4 seeds broke through, and the final score ranged from $-1.5$ to $+2.9$ points per hand against a rule-based greedy player. Shaping on hand distance alone starts faster but plateaus lower. Adding the faan term, at strength 0.3, is the only shaping that broke through on every seed ($+5.6\pm0.5$ points per hand). A 3000-iteration run plateaus at about $+6.7$. Annealing the entropy bonus from high to low made things worse on every seed ($+3.9$ vs $+5.6$). The failure analysis overturned our main hypothesis. Agents do not fail by waiting on hands that cannot win. Every agent learns to win almost exclusively with one-suit (flush) hands, and a higher entropy bonus only diversifies hands at a setting where the agent no longer wins. Points correlate with how often an agent reaches a ready hand ($r=+0.94$ over 26 models), not with how varied its hands are. No agent learned real defence. Deal-in stays at 6--8\% throughout, which points to opponent-aware shaping and training against exploiter agents as next steps. Code: \url{https://github.com/Samarth-SP/ECE7123Project3}.
+\end{abstract}
+
+\section{Introduction}
+
+Reinforcement learning has mastered perfect-information board games through self-play~\citep{silver2018alphazero}. Mahjong is harder in three ways. It has four players with private hands. Much of the outcome is luck. And the reward is sparse: a player scores only when someone wins. Among four rule-based players in our engine, someone wins in about 60\% of hands, and a given seat wins only about 15\% of the time. The strongest mahjong agent, Suphx~\citep{li2020suphx}, relied on supervised pre-training from expert games, an oracle that sees hidden tiles, and large-scale compute. We have none of these. Our question is what a small agent trained from scratch needs in order to learn at all, and specifically: \emph{how do reward shaping and exploration change what a self-play mahjong agent learns?}
+
+\subsection{Hong Kong mahjong}
+The game uses 144 tiles: three suits (characters, dots, bamboo) numbered 1--9 with four copies each, four copies of each wind (East, South, West, North) and dragon (red, green, white), and eight flowers and seasons that are set aside for bonus points when drawn. Each player holds 13 tiles. On a turn a player draws a tile and discards one. A complete hand is four \emph{sets} plus a pair, where a set is a run of three in one suit (a \emph{chow}), three identical tiles (a \emph{pung}), or four (a \emph{kong}). A player may claim another player's discard to complete a set, which exposes that set (an \emph{open} hand), or to win. A win on one's own draw is \emph{self-drawn}. A win on another player's discard is a \emph{deal-in} by the discarder. If the wall runs out, the hand is a draw.
+
+Hands are scored in \emph{faan}. Patterns that score include one suit plus honors (mixed one suit, 3 faan), one suit only (pure one suit, 7), all pungs (3), dragon pungs (1 each), seat and prevailing wind pungs (1 each), a concealed hand, self-draw, own flowers, and a few rarer high-scoring hands (small dragons 5, great dragons 8, all honors 10). A hand must reach 3 faan to win. Points grow roughly exponentially in faan (3 faan = 8 points, 10 faan = 128), capped at 10. The discarder pays the full amount on a deal-in. On a self-draw, each other player pays half.
+
+\subsection{Concepts}
+\emph{Shanten} is the number of tile changes a hand needs before it is one tile from complete. A hand at shanten 0 is \emph{ready} (tenpai). It waits on one or more tiles that would complete it. A ready hand's winning tiles may be \emph{live} (copies still unseen) or exhausted by discards and melds. The 3-faan minimum adds a failure mode we call a \emph{dead wait}: the hand is ready, but none of its completions scores 3 faan, so it can never legally win. \emph{Defence} means avoiding deal-ins: discarding tiles that are unlikely to complete an opponent's ready hand, at the cost of one's own progress. Its standard measure is the deal-in rate. A player must trade off speed (getting ready quickly), value (higher faan), and defence.
+
+\subsection{Related work}
+Suphx~\citep{li2020suphx} reached top human level in Japanese riichi mahjong. It combined supervised learning on expert logs, self-play policy-gradient fine-tuning, an oracle critic with privileged information, and a reward predictor that spreads the final game outcome over hands. RLCard~\citep{zha2019rlcard} offers a simplified mahjong environment with no scoring. We wrote our own engine because its rules contain no faan. Potential-based shaping~\citep{ng1999policy} adds $F = \gamma\Phi(s')-\Phi(s)$ to the reward. This provably leaves the optimal policy unchanged while changing the learning dynamics, which makes it the natural tool for a sparse-reward game. Entropy regularisation~\citep{williams1991function,mnih2016a3c} is the default exploration mechanism in policy-gradient methods, and \citet{ahmed2019entropy} show it mainly smooths the optimisation landscape. Self-play instability~\citep{bansal2018emergent} and large seed variance in deep RL~\citep{henderson2018matters} both shaped our evaluation protocol.
+
+\section{Learning algorithm}
+
+\paragraph{Self-play setup.}
+One network plays all four seats. Each seat receives an observation built only from information it can see. Every seat's decisions are training data, so each hand yields four trajectories. Opponents are always the current policy. There is no league or opponent pool.
+
+\paragraph{Observation and actions.}
+The observation is an $18\times34$ array with one column per tile type: four planes for the player's own hand counts (count $\ge k$), four for each seat's exposed melds (by relative seat, with other players' concealed kongs hidden), four for each seat's discards as counts$/4$, and one plane each for the claimable tile, own seat wind, prevailing wind, wall fraction remaining, response phase, and own-flower bonus. Discards are stored as counts rather than a growing sequence, which keeps the input fixed in size but drops discard order. There are 76 actions: 34 discards, 34 concealed or added kongs, self-draw win, pass, three chow positions, pung, kong, and win on discard. Illegal actions are masked to logit $-10^9$ before the softmax~\citep{huang2022closer}.
+
+\paragraph{Network.}
+Three 1-D convolutions over the tile axis (64 channels, kernel 3, ReLU) feed a 256-unit hidden layer, with separate linear policy and value heads (605k parameters). The convolution over adjacent tiles suits the game, because runs are formed from neighbouring tiles.
+
+\paragraph{PPO.}
+We train with PPO~\citep{schulman2017ppo} and GAE~\citep{schulman2016gae}. Each iteration plays 256 hands, about 25k decisions once training settles, across 12 CPU worker processes, each batching the network over 32 concurrent games. The update runs on the Apple M3 Max GPU (MPS). The loss is $L = L^\text{clip} + c_v L^V - \beta H(\pi)$, with entropy bonus $\beta$. Advantages are computed per seat over that seat's own decisions, so $\gamma$ discounts per decision rather than per game step. The reward is the game's point outcome divided by 8, so a minimum 3-faan win is worth 1.
+
+\section{Baselines}
+\paragraph{Random.} Picks a uniformly random legal action. With four random players, only 1\% of hands end in a win.
+\paragraph{Greedy.} A rule-based player that wins whenever it is legal, otherwise discards the tile that minimises shanten (breaking ties toward isolated tiles), and claims a discard only if doing so lowers shanten. It ignores faan entirely. With no faan minimum, four greedy players finish every hand with a win. At the 3-faan minimum, only 61.5\% of hands are won, because greedy routinely becomes ready on hands that cannot reach 3 faan. Greedy is our main evaluation opponent.
+
+\paragraph{Evaluation protocol.}
+Every 10 iterations, the current policy (argmax actions) plays seat 0 against three greedy players for 400 hands, and separately against three random players, on a fixed set of deals. The headline metric is mean points per hand for seat 0. Because self-play training regresses late in some runs, we report the mean over evaluations in the last 250 iterations, not the final checkpoint. For the failure analysis, each run's best checkpoint plays 2000 further held-out deals, identical across models, so differences reflect the policy and not the cards. The first two unshaped runs predate best-checkpoint saving, so their final checkpoint is used.
+
+\section{Method}
+
+\subsection{Reward shaping}
+The only true reward is the game outcome. We add potential-based shaping $F_t = c\,(\gamma\Phi(s_{t+1})-\Phi(s_t))$ between a seat's consecutive decisions, with $\Phi(\text{terminal})=0$, so the discounted shaping over a hand sums to $-c\,\Phi(s_0)$, independent of the actions taken, and cannot change which policy is optimal~\citep{ng1999policy}. Every potential uses only what the acting seat can see. We compare four:
+\begin{itemize}
+\item \textbf{none}: $\Phi=0$, the sparse baseline.
+\item \textbf{shanten}: $\Phi=-\text{shanten}$, which rewards getting closer to ready.
+\item \textbf{live}: $\Phi=-\text{shanten}+\frac{L}{L+20}$, where $L$ counts unseen copies of every tile that would reduce shanten. This rewards hands with many ways forward, so the agent prefers a wait on four live tiles over a wait on one.
+\item \textbf{faan}: live minus $\max(0, 3-\hat f)$, where $\hat f$ is a hand-written estimate of the faan the hand is on course for (one-suit composition, honor pungs, all pungs, flowers). This penalises hands heading toward a dead wait, which is the failure we expected greedy-like shaping to cause.
+\end{itemize}
+When a seat holds an extra tile mid-turn, $\Phi$ is the best value over its shanten-minimising discards.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lllrrrrrrr}
+\toprule
+ & & & & \multicolumn{2}{c}{training evals} & \multicolumn{4}{c}{held-out, 2000 deals} \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-10}
+shaping & $c$ & entropy $\beta$ & runs & last-250 points & broke through & points & ready & win & deal-in \\
+\midrule
+\csname @@input\endcsname tables/ablation.tex 
+\bottomrule
+\end{tabular}
+\caption{All 1000-iteration conditions. ``Last-250 points'' is the mean (± s.d.\ across runs) of points per hand against three greedy players over evaluations in iterations 751--1000. ``Broke through'' counts runs whose self-play win rate exceeded 25\% in that window. Held-out columns average each run's best checkpoint over 2000 identical deals. ``Ready'' is the fraction of hands in which the agent reached shanten 0. The untrained network scores about $-2.9$ points per hand against greedy at its first evaluation.}
+\label{tab:ablation}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/curves_shaping.pdf}
+\caption{Points per hand against three greedy players during training (100-iteration trailing mean; line = mean over seeds, band = min--max). Left: at $c=0.1$, shaping by hand distance (shanten, live) starts faster than no shaping but levels off below $+1.5$. Right: at $c=0.3$, faan-aware shaping breaks through on every seed around iteration 300--400 and is still rising at 1000.}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{Hyperparameters}
+All runs use Adam at learning rate $3\times10^{-4}$, $\gamma=0.99$, $\lambda=0.95$, clip 0.2, value coefficient 0.5, 4 epochs over minibatches of 4096, gradient-norm clipping at 0.5, and 1000 iterations (256k hands) unless stated. The defaults are shaping coefficient $c=0.1$ and entropy bonus $\beta=0.01$. A 1000-iteration run takes about 33 minutes unshaped, 40--44 with shanten, and 90--130 with live or faan, whose potentials need repeated shanten calls.
+
+\subsection{Experiments}
+\begin{enumerate}
+\item \textbf{Shaping function} (none, shanten, live, faan) at $c=0.1$, with 2--4 seeds each.
+\item \textbf{Shaping strength}: $c\in\{0.1, 0.3, 1.0\}$ for shanten on seed 0, then $c=0.3$ for shanten (3 seeds), faan (3 seeds), and live (1 seed).
+\item \textbf{Exploration}: $\beta\in\{0.003, 0.01, 0.03, 0.1\}$ with shanten at $c=0.3$.
+\item \textbf{Training length and an entropy schedule}: faan at $c=0.3$ for 3000 iterations, and with $\beta$ annealed linearly from 0.03 to 0.003 (3 seeds).
+\end{enumerate}
+
+\subsection{Changes made from reading the runs}
+The runs ran overnight from a queue. We read each run's log before the next one started and changed the plan five times.
+(1) A 2000-iteration unshaped pilot plateaued by iteration 300, so we fixed the main budget at 1000 iterations.
+(2) We accidentally repeated the pilot's exact configuration and seed. The two runs diverged completely: one stayed at break-even with greedy for 2000 iterations, and the other broke through to $+3$ points per hand. MPS updates are not bitwise deterministic, so identical seeds do not give identical runs. Outcomes turned out to be bimodal, so we prioritised more seeds over finer sweeps, and we count a run as having \emph{broken through} if its self-play win rate exceeds 25\% over the last 250 iterations.
+(3) One run peaked and then regressed. We began saving the best checkpoint, and we report windowed means rather than final values.
+(4) The shanten strength sweep showed that $c=0.1$ was too weak, so we re-ran faan and live at $c=0.3$.
+(5) Entropy $\beta=0.1$ never learned. We dropped its second seed and added $\beta=0.003$ to bound the sweep from below.
+Finally, the best runs were still improving at iteration 1000, which motivated the long run and the entropy schedule.
+
+\section{Results}
+
+
+\subsection{Shaping function and strength}
+Table~\ref{tab:ablation} and Figure~\ref{fig:curves} summarise all 1000-iteration conditions.
+
+\paragraph{No shaping is a coin flip.} The four unshaped runs either broke through (2 runs, $+1.8$ and $+2.9$) or stayed near break-even or worse ($-0.3$ and $-1.5$). The standard deviation across runs ($1.99$) is larger than the mean ($+0.75$). Single-seed comparisons in this setting are therefore meaningless, which matches the warning of \citet{henderson2018matters}.
+
+\paragraph{Hand distance alone helps early but caps the agent.} At $c=0.1$, shaping by hand distance starts faster than no shaping (mean over the first 250 iterations: live $+0.29$, shanten $-0.31$, none $-0.55$), but neither ever broke through (0 of 5 runs). They are reliable but limited: they reward progress toward \emph{any} ready hand, and the sparse reward then has to teach the agent which ready hands are worth having.
+
+\paragraph{Faan awareness and strength together give the best agent.} Raising $c$ from 0.1 to 0.3 improved shanten on all three paired seeds (by $+2.12$, $+0.29$, $+1.56$) and faan on both paired seeds ($+2.02$, $+4.37$). On seed 0, $c=1.0$ scored below 0.3 ($+2.38$ vs $+3.51$), so the effect is not monotonic. Faan at $c=0.3$ is the only shaping that broke through on every seed, with either entropy setting. It has the highest mean ($+5.62$) and, among the conditions that break through, the smallest spread ($\pm0.51$), and its held-out scores ($+5.96$, $+4.44$, $+6.24$) confirm the training-time evaluations. Its runs start worse than the others: the faan penalty makes most opening hands look bad. They then overtake every other condition by iteration 500. Live shaping is the exception. It barely benefits from strength ($+0.64$ and $+0.03$ at 0.1, $+1.06$ at 0.3) and never broke through in three runs. A plausible reason is that rewarding many live tiles favours broad, flexible hands, which works against committing to the one-suit plans that win (next section). Adding the faan term on top of live reverses this.
+
+\subsection{Exploration}
+With shanten at $c=0.3$, the entropy bonus shows an inverted U (Table~\ref{tab:ablation}, bottom block). At $\beta=0.003$ the policy collapses early (final entropy 0.34 nats, against 0.80 and 1.19 for the two default-$\beta$ runs) and stalls at $+0.72$. At $\beta=0.1$ the bonus outweighs the reward: entropy stays at 1.90, close to uniform over legal moves, and the agent loses to greedy ($-1.32$). Between 0.01 and 0.03 the ordering flips with the seed (seed 0: $+3.51$ vs $+1.45$; seed 1: $+0.78$ vs $+1.68$), so the two are indistinguishable at this sample size. In every fixed-$\beta$ faan-0.3 run, the breakthrough coincides with entropy falling from about 1.3--1.5 to 1.0 between iterations 200 and 500.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/long_anneal.pdf}
+\caption{Left: faan shaping at $c=0.3$ trained for 3000 iterations (250-iteration trailing mean). Points plateau around $+6.7$ from iteration 1750 to 2250, then drift down. Deal-in in these training evaluations falls from about 7\% to 5\% after iteration 1500. Right: fixed entropy bonus versus a linear anneal from 0.03 to 0.003 (3 seeds each). The anneal starts better but breaks through later and finishes lower.}
+\label{fig:long}
+\end{figure*}
+
+\paragraph{Longer training.} The faan-0.3 runs were still improving at iteration 1000, so we trained one seed for 3000 iterations (Figure~\ref{fig:long}, left). This seed broke through later than the earlier run with the same seed: it averaged $+3.7$ over iterations 751--1000, against $+6.2$ before. It then plateaued at about $+6.7$ points per hand between iterations 1750 and 2250. Its best single evaluation was $+9.56$, at iteration 2070. It then regressed to $+5.6$ over the last 250 iterations, the same late self-play drift seen in some unshaped runs. The 1000-iteration numbers therefore understate where this setting ends up, but only modestly. Its best checkpoint scores $+6.15$ on the held-out deals, level with the best 1000-iteration runs. Deal-in in the training evaluations fell from about 7\% to 5\% after iteration 1500, but the best checkpoint's held-out deal-in (6.1\%) is no lower than the other faan runs', so this is at most a weak sign of defence.
+
+\paragraph{Annealed entropy.} Because the breakthrough follows the entropy drop, we tried a schedule: a high bonus early, so the agent explores while its policy is still unformed, then a low one so it can commit. The schedule did the opposite of what we hoped (Figure~\ref{fig:long}, right). It gave the best starts of any faan-0.3 runs (first 250 iterations: $-1.33$, $-0.17$, $-0.67$, against $-1.58$, $-1.42$, $-1.30$ with fixed $\beta=0.01$). But it held entropy near 1.5 through iterations 250--500, where the fixed runs were already at 1.2, and each breakthrough waited for entropy to fall. All three annealed runs broke through, but later and lower: last-250 points $+4.60$, $+2.09$, $+5.03$ (mean $+3.91\pm1.59$) against $+5.52$, $+6.17$, $+5.16$, worse on every paired seed. Held-out scores agree ($+3.55$ vs $+5.54$). In this game, extra early exploration delays the moment the agent commits to a plan, and committing is what drives learning.
+
+\subsection{Failure analysis}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/behaviour.pdf}
+\caption{Held-out behaviour of 26 trained models (each run's best checkpoint, 2000 identical deals against three greedy players). Left: points per hand against the fraction of hands that reach ready ($r=+0.94$). Middle: points against the entropy of the agent's winning routes ($r=-0.25$); greedy, for reference, spreads its wins across routes (2.12 bits). Right: the entropy sweep on shanten $c=0.3$. Points (dots, left axis) and route entropy (crosses, right axis) by entropy bonus. Route diversity only rises at $\beta=0.1$, where the agent can no longer win.}
+\label{fig:behaviour}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+ & flush & pungs & drag. & winds & minor & $H$ & dead & faan \\
+\midrule
+\csname @@input\endcsname tables/routes.tex 
+\bottomrule
+\end{tabular}}
+\caption{How each agent wins (held-out, \% of wins by main route: one suit $>$ all pungs $>$ dragon pungs $>$ wind pungs $>$ minor patterns). $H$ = route entropy in bits. ``Dead'' = \% of the agent's ready states that were dead waits. ``Faan'' = mean faan per win.}
+\label{tab:routes}
+\end{table}
+
+We had predicted that shanten shaping would cause dead waits: rewarding progress toward any ready hand, including hands that cannot reach 3 faan. \textbf{The data refuted this.} Greedy suffers exactly this failure: 73\% of its ready states are dead, and in half of all hands its only ready state is dead. Every learned agent, with or without shaping, keeps dead waits to 3--20\% of its ready states (Table~\ref{tab:routes}). The true reward alone teaches the agent to avoid them.
+
+\paragraph{The agents specialise in flush hands.} In all 26 models, regardless of shaping, strength or seed, 90--99\% of wins come from one-suit hands, except at $\beta=0.1$. Greedy spreads its wins across five routes. Rare hands are almost absent: all honors, great dragons and small dragons together make up about 2\% of learned wins. This looks like an exploration failure, but the evidence says otherwise. Raising the entropy bonus diversifies routes only at $\beta=0.1$ (61\% flush, 1.48 bits), and that agent cannot win. Across models, route diversity is slightly \emph{negatively} correlated with points ($r=-0.25$, Figure~\ref{fig:behaviour}, middle). Under a 3-faan minimum, mixed one suit is the cheapest reliable way to reach 3 faan: discard two suits and collect the third. Committing to it is good play, not a collapse.
+
+\paragraph{What separates good agents is speed.} Held-out points correlate with the fraction of hands in which the agent becomes ready at $r=+0.94$ (Figure~\ref{fig:behaviour}, left). The four strongest agents (the three fixed-$\beta$ faan-0.3 runs and the best shanten run) are ready in 43--47\% of hands, against 14--40\% for the rest. The fixed-$\beta$ faan-0.3 agents also have the fewest draws (33--35\%) and play an open hand about 90\% of the time, claiming discards to build their flush faster. Average faan per win (5.4--6.2) is unrelated to points ($r=+0.05$).
+
+\paragraph{No defence.} Deal-in is 6--8\% for every agent, the same as greedy, which ignores defence entirely, and it does not correlate with points ($r=-0.03$). With the opponents' discards given only as counts, and no reward signal tied to the danger of a discard, the agents never learned to fold. Only the 3000-iteration run showed a drop during training, and it did not hold up on the held-out deals.
+
+\section{Conclusion}
+In a sparse, four-player, hidden-information game, unshaped PPO self-play either learns or it does not, depending on the seed. Potential-based shaping makes learning reliable, but what the potential measures matters. Distance to ready alone gives a fast but capped agent. Adding an estimate of whether the hand can reach the faan minimum, at a strong enough coefficient, was the only shaping that broke through on every seed. It reaches $+5.6$ points per hand against a rule-based player after 1000 iterations, and about $+6.7$ at its plateau. The exploration results were the reverse of what we expected. The agents' narrow hand repertoire is a sensible specialisation, a stronger entropy bonus buys diversity only by giving up winning, and an annealed bonus that explores more early on delays learning rather than improving it. What the best agents do differently is reach a ready hand sooner.
+
+\paragraph{Future work.} (1) Defence: an opponent-aware potential that penalises dangerous discards, or a discard-order observation from which danger can be inferred. (2) Robustness: every agent here was measured against one fixed scripted opponent, and every agent relies on one plan. A natural test is to train exploiter agents against a frozen copy of the learned policy and let them find its weaknesses, for example withholding the suit it collects or targeting its lack of defence. We would then measure how far its score falls, and train the main agent against a mix of such exploiters so it cannot be beaten by any single counter-strategy.
+
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,70 @@
+# Run queue for runq.py: one job per line, `name train.py-args`. Edited between runs as results come in.
+# Time estimates on the M3 Max: none ~2.1 s/iter, shanten ~2.4, live/faan ~5 (including evaluation).
+
+# --- smoke: every potential runs end to end, plus evaluation (~3 min total)
+smoke_none     --phi none    --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+smoke_shanten  --phi shanten --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+smoke_live     --phi live    --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+smoke_faan     --phi faan    --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+
+# --- pilot: where does the unshaped learning curve flatten? sets the length of the main runs (~70 min)
+pilot_none     --phi none --iters 2000 --eval-every 25
+
+# --- main comparison, seed 0, 1000 iters = 256k hands (~35 / 40 / 85 / 85 min)
+none_s0        --phi none    --iters 1000 --seed 0
+shanten_s0     --phi shanten --iters 1000 --seed 0
+live_s0        --phi live    --iters 1000 --seed 0
+faan_s0        --phi faan    --iters 1000 --seed 0
+
+# --- seed 1 of the main comparison (~4 h)
+none_s1        --phi none    --iters 1000 --seed 1
+shanten_s1     --phi shanten --iters 1000 --seed 1
+live_s1        --phi live    --iters 1000 --seed 1
+faan_s1        --phi faan    --iters 1000 --seed 1
+
+# --- seed 2 for the cheap conditions (added 23:20: run-to-run variance is large, seeds before sweeps) (~75 min)
+none_s2        --phi none    --iters 1000 --seed 2
+shanten_s2     --phi shanten --iters 1000 --seed 2
+
+# --- shaping strength sweep on shanten (default coef 0.1) (~40 min each)
+shanten_c03_s0 --phi shanten --shape-coef 0.3 --iters 1000 --seed 0
+shanten_c1_s0  --phi shanten --shape-coef 1.0 --iters 1000 --seed 0
+
+
+# ===================== Night 2 (planned 12-11): shaping strength 0.3 + exploration =====================
+# Night 1 found shanten at coef 0.3 >> 0.1 (n=1), and every agent wins ~96% of hands with a flush (exploration collapse).
+# Times: shanten ~41 min, live/faan ~110-120 min. Ordered by priority; the tail is optional.
+
+smoke2         --phi faan --shape-coef 0.3 --ent-coef 0.1 --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+
+# 1. Was shanten 0.3 luck? Two more seeds (~82 min). With shanten_c03_s0 these are the ent 0.01 baseline for the sweep.
+shanten_c03_s1    --phi shanten --shape-coef 0.3 --iters 1000 --seed 1
+shanten_c03_s2    --phi shanten --shape-coef 0.3 --iters 1000 --seed 2
+
+# 2. faan-aware at the better strength (~110 min)
+faan_c03_s0       --phi faan --shape-coef 0.3 --iters 1000 --seed 0
+
+# (moved up 12-12: faan 0.3 is the best condition, its second seed matters most)
+faan_c03_s1       --phi faan --shape-coef 0.3 --iters 1000 --seed 1
+
+# 3. Exploration: entropy bonus 0.03 and 0.1 (default 0.01) on shanten 0.3, 2 seeds each (~164 min)
+shanten_c03_e03_s0 --phi shanten --shape-coef 0.3 --ent-coef 0.03 --iters 1000 --seed 0
+shanten_c03_e1_s0  --phi shanten --shape-coef 0.3 --ent-coef 0.1  --iters 1000 --seed 0
+shanten_c03_e03_s1 --phi shanten --shape-coef 0.3 --ent-coef 0.03 --iters 1000 --seed 1
+# shanten_c03_e1_s1 dropped 04:15: ent 0.1 is degenerate (near-uniform policy), a second seed adds little
+shanten_c03_e003_s0 --phi shanten --shape-coef 0.3 --ent-coef 0.003 --iters 1000 --seed 0
+
+# 4. Second faan seed, then live at 0.3 (~230 min)
+live_c03_s0       --phi live --shape-coef 0.3 --iters 1000 --seed 0
+
+# 5. Optional tail if time remains (~110 min)
+faan_c03_s2       --phi faan --shape-coef 0.3 --iters 1000 --seed 2
+
+# ---- Night 3 (12-12): plateau + entropy annealing on faan 0.3 ----
+smoke3            --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 40
+# 1. Long run: where does faan 0.3 plateau? (~5 h)
+faan_c03_long_s1  --phi faan --shape-coef 0.3 --iters 3000 --seed 1
+# 2. Entropy annealed 0.03 -> 0.003 linearly, compare with faan_c03_s0/s1/s2 (~4.5 h)
+faan_c03_anneal_s0 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 1000 --seed 0
+faan_c03_anneal_s1 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 1000 --seed 1
+faan_c03_anneal_s2 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 1000 --seed 2

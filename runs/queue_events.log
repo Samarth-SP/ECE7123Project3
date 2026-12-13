@@ -1,0 +1,66 @@
+12-10 21:46:30 START smoke_none --phi none --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+12-10 21:46:34 DONE smoke_none rc=0 0.1min
+12-10 21:46:39 START smoke_shanten --phi shanten --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+12-10 21:46:43 DONE smoke_shanten rc=0 0.1min
+12-10 21:46:48 START smoke_live --phi live --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+12-10 21:46:54 DONE smoke_live rc=0 0.1min
+12-10 21:46:59 START smoke_faan --phi faan --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+12-10 21:47:06 DONE smoke_faan rc=0 0.1min
+12-10 21:47:11 START pilot_none --phi none --iters 2000 --eval-every 25
+12-10 22:50:19 DONE pilot_none rc=0 63.1min
+12-10 22:50:29 START none_s0 --phi none --iters 1000 --seed 0
+12-10 23:23:55 DONE none_s0 rc=0 33.4min
+12-10 23:24:15 START shanten_s0 --phi shanten --iters 1000 --seed 0
+12-11 00:05:44 DONE shanten_s0 rc=0 41.5min
+12-11 00:05:54 START live_s0 --phi live --iters 1000 --seed 0
+12-11 02:05:39 DONE live_s0 rc=0 119.8min
+12-11 02:05:54 START faan_s0 --phi faan --iters 1000 --seed 0
+12-11 03:49:55 DONE faan_s0 rc=0 104.0min
+12-11 03:50:05 START none_s1 --phi none --iters 1000 --seed 1
+12-11 04:23:27 DONE none_s1 rc=0 33.4min
+12-11 04:23:37 START shanten_s1 --phi shanten --iters 1000 --seed 1
+12-11 05:04:14 DONE shanten_s1 rc=0 40.6min
+12-11 05:04:29 START live_s1 --phi live --iters 1000 --seed 1
+12-11 07:01:19 DONE live_s1 rc=0 116.8min
+12-11 07:01:29 START faan_s1 --phi faan --iters 1000 --seed 1
+12-11 08:52:34 DONE faan_s1 rc=0 111.1min
+12-11 08:52:49 START none_s2 --phi none --iters 1000 --seed 2
+12-11 09:25:28 DONE none_s2 rc=0 32.6min
+12-11 09:25:38 START shanten_s2 --phi shanten --iters 1000 --seed 2
+12-11 10:06:31 DONE shanten_s2 rc=0 40.9min
+12-11 10:16:32 START shanten_c03_s0 --phi shanten --shape-coef 0.3 --iters 1000 --seed 0
+12-11 10:56:25 DONE shanten_c03_s0 rc=0 39.9min
+12-11 10:56:35 START shanten_c1_s0 --phi shanten --shape-coef 1.0 --iters 1000 --seed 0
+12-11 11:37:24 DONE shanten_c1_s0 rc=0 40.8min
+12-11 15:11:10 START smoke2 --phi faan --shape-coef 0.3 --ent-coef 0.1 --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 48
+12-11 15:11:17 DONE smoke2 rc=0 0.1min
+12-11 15:11:22 START shanten_c03_s1 --phi shanten --shape-coef 0.3 --iters 1000 --seed 1
+12-11 15:53:29 DONE shanten_c03_s1 rc=0 42.1min
+12-11 15:53:39 START shanten_c03_s2 --phi shanten --shape-coef 0.3 --iters 1000 --seed 2
+12-11 16:38:01 DONE shanten_c03_s2 rc=0 44.4min
+12-11 16:38:11 START faan_c03_s0 --phi faan --shape-coef 0.3 --iters 1000 --seed 0
+12-11 18:20:30 DONE faan_c03_s0 rc=0 102.3min
+12-12 01:14:06 START faan_c03_s1 --phi faan --shape-coef 0.3 --iters 1000 --seed 1
+12-12 02:52:25 DONE faan_c03_s1 rc=0 98.3min
+12-12 02:52:35 START shanten_c03_e03_s0 --phi shanten --shape-coef 0.3 --ent-coef 0.03 --iters 1000 --seed 0
+12-12 03:33:03 DONE shanten_c03_e03_s0 rc=0 40.5min
+12-12 03:33:13 START shanten_c03_e1_s0 --phi shanten --shape-coef 0.3 --ent-coef 0.1 --iters 1000 --seed 0
+12-12 04:13:39 DONE shanten_c03_e1_s0 rc=0 40.4min
+12-12 04:13:49 START shanten_c03_e03_s1 --phi shanten --shape-coef 0.3 --ent-coef 0.03 --iters 1000 --seed 1
+12-12 04:54:14 DONE shanten_c03_e03_s1 rc=0 40.4min
+12-12 04:54:24 START shanten_c03_e003_s0 --phi shanten --shape-coef 0.3 --ent-coef 0.003 --iters 1000 --seed 0
+12-12 05:34:39 DONE shanten_c03_e003_s0 rc=0 40.2min
+12-12 05:34:49 START live_c03_s0 --phi live --shape-coef 0.3 --iters 1000 --seed 0
+12-12 07:28:16 DONE live_c03_s0 rc=0 113.5min
+12-12 07:28:26 START faan_c03_s2 --phi faan --shape-coef 0.3 --iters 1000 --seed 2
+12-12 08:58:10 DONE faan_c03_s2 rc=0 89.7min
+12-12 11:09:12 START smoke3 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 3 --games-per-iter 64 --eval-every 3 --eval-games 40
+12-12 11:09:18 DONE smoke3 rc=0 0.1min
+12-12 11:09:33 START faan_c03_long_s1 --phi faan --shape-coef 0.3 --iters 3000 --seed 1
+12-12 16:03:08 DONE faan_c03_long_s1 rc=0 293.6min
+12-12 16:03:23 START faan_c03_anneal_s0 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 1000 --seed 0
+12-12 17:46:16 DONE faan_c03_anneal_s0 rc=0 102.9min
+12-12 17:46:21 START faan_c03_anneal_s1 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 1000 --seed 1
+12-12 19:55:11 DONE faan_c03_anneal_s1 rc=0 128.8min
+12-12 19:55:16 START faan_c03_anneal_s2 --phi faan --shape-coef 0.3 --ent-coef 0.03 --ent-end 0.003 --iters 1000 --seed 2
+12-12 22:01:08 DONE faan_c03_anneal_s2 rc=0 125.9min
